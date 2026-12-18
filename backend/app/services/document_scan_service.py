@@ -49,6 +49,7 @@ from backend.app.services.customer_service import create_customer
 from backend.app.services.document_parser import parse_monetary_string, parse_ocr_pages_to_extraction
 from backend.app.services.document_storage import (
     delete_stored_file_quietly,
+    ensure_file_cached,
     ingest_uploaded_file,
     resolve_storage_path,
     transform_page_preview,
@@ -1004,6 +1005,8 @@ async def upload_scanned_document(
             height_px=asset.height_px,
             rotation_degrees=0,
             sha256_hash=asset.sha256_hash,
+            original_bytes=asset.original_bytes,
+            preview_bytes=asset.preview_bytes,
         )
         db.add(page_row)
         next_page_num += 1
@@ -1077,6 +1080,8 @@ async def replace_document_page(
     target_page.height_px = asset.height_px
     target_page.rotation_degrees = 0
     target_page.sha256_hash = asset.sha256_hash
+    target_page.original_bytes = asset.original_bytes
+    target_page.preview_bytes = asset.preview_bytes
 
     doc.total_size_bytes = max(0, (doc.total_size_bytes or 0) - old_size + asset.file_size_bytes)
     doc.status = "uploaded"
@@ -1111,14 +1116,16 @@ def transform_document_page(
             detail="Document page not found",
         )
 
-    new_w, new_h, delta_rot = transform_page_preview(
+    new_w, new_h, delta_rot, new_prev_bytes = transform_page_preview(
         preview_storage_key=target_page.preview_storage_key,
         rotate_degrees=transform_in.rotate_degrees,
         crop_box=transform_in.crop_box,
+        fallback_bytes=target_page.preview_bytes,
     )
     target_page.width_px = new_w
     target_page.height_px = new_h
     target_page.rotation_degrees = (target_page.rotation_degrees + delta_rot) % 360
+    target_page.preview_bytes = new_prev_bytes
     db.commit()
 
     return build_document_detail_response(_load_document_or_404(db, doc.id))
@@ -1210,7 +1217,7 @@ def process_scanned_document_ocr(
         serialized_regions: List[dict] = []
 
         for page in sorted(doc.pages, key=lambda x: x.page_number):
-            prev_path = resolve_storage_path(page.preview_storage_key)
+            prev_path = ensure_file_cached(page.preview_storage_key, page.preview_bytes)
             with Image.open(prev_path) as pil_img:
                 page_ocr = provider.recognize_image(
                     pil_img.convert("RGB"), page_number=page.page_number
@@ -1219,17 +1226,19 @@ def process_scanned_document_ocr(
             # If auto-orientation detected a 90/180/270 rotation, upright the stored preview
             # so bounding boxes align 1:1 with what the employee sees on the Review Screen!
             if page_ocr.detected_rotation in (90, 180, 270):
-                new_w, new_h, delta = transform_page_preview(
+                new_w, new_h, delta, new_prev_bytes = transform_page_preview(
                     page.preview_storage_key,
                     rotate_degrees=page_ocr.detected_rotation,
+                    fallback_bytes=page.preview_bytes,
                 )
                 page.width_px = new_w
                 page.height_px = new_h
                 page.rotation_degrees = (page.rotation_degrees + delta) % 360
+                page.preview_bytes = new_prev_bytes
 
             # Hybrid PDF fallback if visual OCR returned zero regions on a digital PDF
             if not page_ocr.regions and page.mime_type == "application/pdf":
-                orig_pdf_path = resolve_storage_path(page.storage_key)
+                orig_pdf_path = ensure_file_cached(page.storage_key, page.original_bytes)
                 pdf_regs = extract_embedded_pdf_regions(orig_pdf_path, page.page_number)
                 if pdf_regs:
                     page_ocr = OCRPageResult(
@@ -1777,7 +1786,8 @@ def get_authorized_page_file(
         )
 
     key = page.preview_storage_key if preview else page.storage_key
+    fallback = page.preview_bytes if preview else page.original_bytes
     mime = "image/png" if preview else page.mime_type
     fname = f"page_{page.page_number}_preview.png" if preview else page.original_filename
-    path = resolve_storage_path(key)
+    path = ensure_file_cached(key, fallback)
     return path, mime, fname

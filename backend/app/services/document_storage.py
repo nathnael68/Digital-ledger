@@ -33,6 +33,8 @@ class PreparedPageAsset:
     width_px: int
     height_px: int
     sha256_hash: str
+    original_bytes: Optional[bytes] = None
+    preview_bytes: Optional[bytes] = None
 
 
 def get_storage_dir() -> str:
@@ -103,6 +105,18 @@ def _save_bytes_atomically(storage_key: str, payload: bytes) -> str:
         f.write(payload)
     os.replace(tmp, dest)
     return dest
+
+
+def ensure_file_cached(storage_key: str, fallback_bytes: Optional[bytes]) -> str:
+    """
+    Returns the local path for `storage_key`. If the file is absent (e.g. after a
+    cloud container restart on an ephemeral filesystem) and `fallback_bytes` exists
+    in PostgreSQL, transparently re-hydrates the local cache file.
+    """
+    path = resolve_storage_path(storage_key)
+    if not os.path.exists(path) and fallback_bytes:
+        _save_bytes_atomically(storage_key, fallback_bytes)
+    return path
 
 
 def delete_stored_file_quietly(storage_key: Optional[str]) -> None:
@@ -212,6 +226,8 @@ def _ingest_single_image(
         width_px=width_px,
         height_px=height_px,
         sha256_hash=file_hash,
+        original_bytes=raw_bytes,
+        preview_bytes=preview_bytes,
     )
 
 
@@ -294,6 +310,8 @@ def _ingest_pdf_pages(
                     width_px=width_px,
                     height_px=height_px,
                     sha256_hash=page_hash,
+                    original_bytes=page_pdf_bytes,
+                    preview_bytes=prev_bytes,
                 )
             )
     except HTTPException:
@@ -320,12 +338,13 @@ def transform_page_preview(
     preview_storage_key: str,
     rotate_degrees: Optional[int] = None,
     crop_box: Optional[Dict[str, float]] = None,
-) -> Tuple[int, int, int]:
+    fallback_bytes: Optional[bytes] = None,
+) -> Tuple[int, int, int, bytes]:
     """
     Applies clockwise rotation (90, 180, 270, -90) and/or normalized crop {x, y, width, height}
-    to an existing page preview PNG. Returns (new_width, new_height, applied_rotation_delta).
+    to an existing page preview PNG. Returns (new_width, new_height, applied_rotation_delta, new_bytes).
     """
-    path = resolve_storage_path(preview_storage_key)
+    path = ensure_file_cached(preview_storage_key, fallback_bytes)
     if not os.path.exists(path):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -375,4 +394,4 @@ def transform_page_preview(
         new_bytes = buf.getvalue()
 
     _save_bytes_atomically(preview_storage_key, new_bytes)
-    return new_w, new_h, applied_rot
+    return new_w, new_h, applied_rot, new_bytes

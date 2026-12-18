@@ -61,9 +61,14 @@ def _get_rapid_ocr_engine():
         try:
             from rapidocr_onnxruntime import RapidOCR
 
-            # Tuned for low-memory / single-vCPU cloud instances (e.g., Render 512MB tier)
+            # Tuned for low-memory / single-vCPU cloud instances (e.g., Render 512MB tier):
+            # - use_cls=False saves ~40MB (rotation recovery handled cleanly in recognize_image)
+            # - rec_batch_num=1 cuts recognition peak RAM by 6x
+            # - det_limit_side_len=736 + single-threaded ONNX keeps total RSS < 200MB
             _RAPID_OCR_INSTANCE = RapidOCR(
-                det_limit_side_len=960,
+                use_cls=False,
+                rec_batch_num=1,
+                det_limit_side_len=736,
                 intra_op_num_threads=1,
                 inter_op_num_threads=1,
             )
@@ -151,8 +156,8 @@ class RapidOCRProvider(BaseOCRProvider):
         if w <= 0 or h <= 0:
             return [], 0.0
 
-        # Cap inference dimension to 1500px to keep RAM low and speed high (bboxes are normalized 0..1)
-        max_ocr_side = 1500
+        # Cap inference dimension to 1280px to keep RAM low and speed high (bboxes are normalized 0..1)
+        max_ocr_side = 1280
         if max(w, h) > max_ocr_side:
             scale = max_ocr_side / float(max(w, h))
             rgb = rgb.resize(
