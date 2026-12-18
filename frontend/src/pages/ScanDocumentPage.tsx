@@ -32,6 +32,7 @@ import { CameraCaptureModal } from '../components/CameraCaptureModal';
 import { DocumentPageViewer } from '../components/DocumentPageViewer';
 import { ExtractionReviewPanel } from '../components/ExtractionReviewPanel';
 import { formatCurrency, formatDateTime } from '../utils/formatters';
+import { compressImageForUpload } from '../utils/imageCompress';
 
 const STATUS_LABELS: Record<
   DocumentProcessingStatus,
@@ -240,8 +241,11 @@ export const ScanDocumentPage: React.FC = () => {
 
     setIsUploading(true);
     try {
+      const optimizedFiles = await Promise.all(
+        files.map((f) => compressImageForUpload(f, 1600, 0.85))
+      );
       const targetId = appendToCurrent && doc && !doc.sale_id ? doc.id : undefined;
-      const uploaded = await documentScanService.uploadDocuments(files, targetId);
+      const uploaded = await documentScanService.uploadDocuments(optimizedFiles, targetId);
       setDoc(uploaded);
       if (!appendToCurrent) {
         setReviewState(uploaded.active_data || null);

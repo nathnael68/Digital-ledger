@@ -35,7 +35,7 @@ export const documentScanService = {
     const res = await apiClient.post<ScannedDocumentDetail>('/documents/upload', formData, {
       params: existingDocumentId ? { document_id: existingDocumentId } : undefined,
       headers: { 'Content-Type': 'multipart/form-data' },
-      timeout: 60000,
+      timeout: 90000,
     });
     return res.data;
   },
@@ -107,7 +107,7 @@ export const documentScanService = {
     const res = await apiClient.post<ScannedDocumentDetail>(
       `/documents/${documentId}/process`,
       {},
-      { timeout: 90000 }
+      { timeout: 150000 }
     );
     return res.data;
   },

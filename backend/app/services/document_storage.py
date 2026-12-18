@@ -177,8 +177,8 @@ def _ingest_single_image(
             if width_px < 32 or height_px < 32:
                 raise ValueError("Image dimensions are too small to scan.")
 
-            # Limit overly huge mobile photos (> 2600px) for fast OCR while preserving crisp text
-            max_dim = 2600
+            # Limit overly huge mobile photos (> 1600px) for fast OCR & low memory on cloud tiers
+            max_dim = 1600
             if max(width_px, height_px) > max_dim:
                 scale = max_dim / float(max(width_px, height_px))
                 width_px = int(width_px * scale)
@@ -261,13 +261,13 @@ def _ingest_pdf_pages(
             page_pdf_bytes = page_pdf_buf.getvalue()
             page_hash = hashlib.sha256(page_pdf_bytes).hexdigest()
 
-            # Render high-DPI PNG (~216 DPI: scale=3.0)
+            # Render crisp PNG (~160 DPI: scale=2.2) balanced for speed and low memory
             pdf_page = pdf_doc[idx]
-            bitmap = pdf_page.render(scale=3.0)
+            bitmap = pdf_page.render(scale=2.2)
             pil_image = bitmap.to_pil().convert("RGB")
             width_px, height_px = pil_image.size
 
-            max_dim = 2600
+            max_dim = 1600
             if max(width_px, height_px) > max_dim:
                 scale = max_dim / float(max(width_px, height_px))
                 width_px = int(width_px * scale)

@@ -1,5 +1,6 @@
 import abc
 import csv
+import gc
 import io
 import os
 import shutil
@@ -60,7 +61,12 @@ def _get_rapid_ocr_engine():
         try:
             from rapidocr_onnxruntime import RapidOCR
 
-            _RAPID_OCR_INSTANCE = RapidOCR()
+            # Tuned for low-memory / single-vCPU cloud instances (e.g., Render 512MB tier)
+            _RAPID_OCR_INSTANCE = RapidOCR(
+                det_limit_side_len=960,
+                intra_op_num_threads=1,
+                inter_op_num_threads=1,
+            )
         except Exception as exc:
             raise OCRProcessingError(
                 f"RapidOCR engine is unavailable on this server: {type(exc).__name__}"
@@ -145,6 +151,16 @@ class RapidOCRProvider(BaseOCRProvider):
         if w <= 0 or h <= 0:
             return [], 0.0
 
+        # Cap inference dimension to 1500px to keep RAM low and speed high (bboxes are normalized 0..1)
+        max_ocr_side = 1500
+        if max(w, h) > max_ocr_side:
+            scale = max_ocr_side / float(max(w, h))
+            rgb = rgb.resize(
+                (int(round(w * scale)), int(round(h * scale))),
+                Image.Resampling.LANCZOS,
+            )
+            w, h = rgb.size
+
         arr = np.array(rgb)
         try:
             raw_result, _ = engine(arr)
@@ -194,7 +210,7 @@ class RapidOCRProvider(BaseOCRProvider):
         best_rotation = 0
 
         # 1. If scan looks blurry or low-confidence, run contrast/sharpen enhancement pass
-        if best_conf < 0.78 or len(best_regions) < 4:
+        if best_conf < 0.68 or len(best_regions) < 3:
             enhanced = _enhance_low_quality_image(image)
             enh_regions, enh_conf = self._run_single_pass(enhanced, page_number)
             enh_score = _score_ocr_quality(enh_regions)
@@ -249,6 +265,7 @@ class RapidOCRProvider(BaseOCRProvider):
                     best_score = rot_score
                     best_rotation = cw_deg
 
+        gc.collect()
         return OCRPageResult(
             page_number=page_number,
             regions=best_regions,
