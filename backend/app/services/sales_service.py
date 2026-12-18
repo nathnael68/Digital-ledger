@@ -14,7 +14,9 @@ from backend.app.models.product import Product
 from backend.app.models.sale import Sale
 from backend.app.models.sale_item import SaleItem
 from backend.app.models.sale_sequence import SaleSequence
+from backend.app.models.scanned_document import ScannedDocument
 from backend.app.models.user import User
+from backend.app.schemas.document_scan import AttachedDocumentBrief
 from backend.app.schemas.sale import (
     PaymentCreate,
     SaleCorrectionInput,
@@ -193,6 +195,20 @@ def build_sale_detail_response(sale: Sale) -> SaleDetailResponse:
         for p in sale.payments
     ]
 
+    attached_docs_res = []
+    for doc in getattr(sale, "scanned_documents", []) or []:
+        if not getattr(doc, "is_deleted", False):
+            attached_docs_res.append(
+                AttachedDocumentBrief(
+                    id=doc.id,
+                    page_count=doc.page_count,
+                    document_type_detected=doc.document_type_detected,
+                    uploaded_by_name=doc.uploader.full_name if getattr(doc, "uploader", None) else "Employee",
+                    created_at=doc.created_at,
+                    confirmed_at=doc.confirmed_at,
+                )
+            )
+
     return SaleDetailResponse(
         id=sale.id,
         sale_number=sale.sale_number,
@@ -226,6 +242,7 @@ def build_sale_detail_response(sale: Sale) -> SaleDetailResponse:
         void_reason=sale.void_reason,
         items=items_res,
         payments=payments_res,
+        attached_documents=attached_docs_res,
     )
 
 
@@ -386,6 +403,7 @@ def get_sale_by_id(db: Session, sale_id: uuid.UUID) -> SaleDetailResponse:
             joinedload(Sale.voider),
             selectinload(Sale.items),
             selectinload(Sale.payments).joinedload(Payment.recorder),
+            selectinload(Sale.scanned_documents).joinedload(ScannedDocument.uploader),
         )
     )
     if not sale:

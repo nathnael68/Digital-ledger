@@ -47,6 +47,10 @@ ENV/
 *.db
 *.log
 
+# Private uploaded scanned documents storage (never commit sensitive documents)
+backend/storage/
+storage/
+
 # Node & Frontend
 node_modules/
 frontend/node_modules/

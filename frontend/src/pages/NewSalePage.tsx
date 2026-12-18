@@ -17,6 +17,7 @@ import {
   X,
   AlertTriangle,
   Printer,
+  ScanLine,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { saleService } from '../services/saleService';
@@ -524,14 +525,24 @@ export const NewSalePage: React.FC = () => {
             Cashier: <span className="font-semibold text-slate-700">{user?.full_name}</span> | Addis Ababa Time: {new Date().toLocaleDateString('en-US', { timeZone: 'Africa/Addis_Ababa', month: 'short', day: 'numeric', year: 'numeric' })}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => navigate('/sales')}
-          className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 hover:text-slate-900 px-3 py-1.5 rounded-lg border border-slate-300 bg-white shadow-sm"
-        >
-          View Sales Ledger
-          <ArrowRight className="w-3.5 h-3.5" />
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => navigate('/scan')}
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-delgone-navy-900 bg-delgone-navy-50 hover:bg-delgone-navy-100 px-3 py-1.5 rounded-lg border border-delgone-navy-200 shadow-xs"
+          >
+            <ScanLine className="w-3.5 h-3.5 text-delgone-navy-700" />
+            Scan Printed Document
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/sales')}
+            className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 hover:text-slate-900 px-3 py-1.5 rounded-lg border border-slate-300 bg-white shadow-sm"
+          >
+            View Sales Ledger
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
 
       {error && (

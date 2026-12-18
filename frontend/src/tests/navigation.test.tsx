@@ -31,6 +31,7 @@ describe('Sidebar Role-Based Navigation', () => {
 
     expect(screen.getByText('Dashboard')).toBeInTheDocument();
     expect(screen.getByText('New Sale')).toBeInTheDocument();
+    expect(screen.getByText('Scan Document')).toBeInTheDocument();
     expect(screen.getAllByText('Sales Ledger').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Customers')).toBeInTheDocument();
     expect(screen.getByText('Reports')).toBeInTheDocument();

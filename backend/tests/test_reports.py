@@ -285,7 +285,12 @@ def test_credit_sales_report_initial_vs_current_balance(client: TestClient, admi
     Verifies credit sales report correctly identifies initial credit created
     versus current remaining balance.
     """
-    res = client.get("/api/reports/credit-sales?period=this_month", headers=admin_auth_headers)
+    today = datetime.now(TZ_ADDIS).date()
+    start = (today - timedelta(days=15)).isoformat()
+    res = client.get(
+        f"/api/reports/credit-sales?period=custom&start_date={start}&end_date={today.isoformat()}",
+        headers=admin_auth_headers,
+    )
     assert res.status_code == 200
     data = res.json()
 
@@ -315,7 +320,12 @@ def test_employee_activity_distinguishes_creator_from_recorder(
     Verifies that sales created by an employee are strictly distinguished
     from subsequent payment collections recorded by that employee.
     """
-    res = client.get("/api/reports/employees?period=this_month", headers=admin_auth_headers)
+    today = datetime.now(TZ_ADDIS).date()
+    start = (today - timedelta(days=15)).isoformat()
+    res = client.get(
+        f"/api/reports/employees?period=custom&start_date={start}&end_date={today.isoformat()}",
+        headers=admin_auth_headers,
+    )
     assert res.status_code == 200
     data = res.json()
 

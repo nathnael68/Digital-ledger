@@ -121,7 +121,7 @@ async def add_security_headers(request: Request, call_next):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-XSS-Protection"] = "1; mode=block"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=()"
     if settings.ENVIRONMENT == "production":
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
@@ -134,12 +134,10 @@ async def add_process_time_and_log(request: Request, call_next):
     try:
         response = await call_next(request)
     except Exception as exc:
-        import traceback
-        tb = traceback.format_exc()
-        logger.error("Unhandled error processing %s %s: %s\n%s", request.method, request.url.path, str(exc), tb)
+        logger.error("Unhandled error processing %s %s: %s", request.method, request.url.path, type(exc).__name__)
         return JSONResponse(
             status_code=500,
-            content={"detail": "Internal Server Error", "error": str(exc), "traceback": tb[-1000:]},
+            content={"detail": "Internal Server Error"},
         )
     process_time = (time.time() - start_time) * 1000
     response.headers["X-Process-Time-Ms"] = f"{process_time:.2f}"
@@ -167,17 +165,10 @@ def root():
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    import traceback
-    tb = traceback.format_exc()
-    logger.error("Unhandled Exception: %s\n%s", str(exc), tb)
+    logger.error("Unhandled Exception on %s %s: %s", request.method, request.url.path, type(exc).__name__)
     return JSONResponse(
         status_code=500,
-        content={
-            "detail": "Internal Server Error",
-            "error_type": type(exc).__name__,
-            "error": str(exc),
-            "traceback": tb[-1000:],
-        },
+        content={"detail": "Internal Server Error"},
     )
 
 

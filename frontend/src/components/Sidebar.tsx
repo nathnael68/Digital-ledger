@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   Shield,
   DollarSign,
+  ScanLine,
 } from 'lucide-react';
 import { NavItem } from '../types/navigation';
 import { useAuth } from '../context/AuthContext';
@@ -39,6 +40,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
       icon: PlusCircle,
       badge: 'F2',
       description: 'Record counter sale transaction',
+    },
+    {
+      title: 'Scan Document',
+      path: '/scan',
+      icon: ScanLine,
+      badge: 'OCR',
+      description: 'Scan printed receipt or upload PDF',
     },
     {
       title: 'Sales Ledger',

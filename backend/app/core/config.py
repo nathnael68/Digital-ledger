@@ -38,6 +38,12 @@ class Settings(BaseSettings):
         "http://localhost:3000",
     ]
 
+    # Document Scanning & Private Storage Configuration
+    DOCUMENT_STORAGE_DIR: str = os.path.join(BACKEND_DIR, "storage", "documents")
+    OCR_PROVIDER: str = "rapidocr"
+    OCR_MAX_FILE_SIZE_MB: int = 10
+    OCR_MAX_PAGES: int = 10
+
     @field_validator("DATABASE_URL", mode="before")
     @classmethod
     def resolve_database_url(cls, v: Union[str, Any]) -> str:

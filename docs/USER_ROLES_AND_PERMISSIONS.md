@@ -57,6 +57,10 @@ The Delgone Digital Sales Ledger defines two principal operational roles:
 | **Activate / Deactivate Accounts** | Yes | **Denied (403)** | `get_current_active_admin` |
 | **Reset Employee Passwords** | Yes | **Denied (403)** | `get_current_active_admin` |
 | **Inspect System Audit Logs** | Yes | **Denied (403)** | `get_current_active_admin` |
+| **Scan Documents, Review OCR & Save Own Drafts** | Yes | Yes (Own Only) | `get_current_user` + `_check_document_access` |
+| **Access Other Employees' Unfinalized Scans** | Yes | **Denied (403)** | `_check_document_access` |
+| **Manage Document Scan & Retention Settings** | Yes | **Denied (403)** | `get_current_active_admin` |
+| **Delete Finalized Sale Document Attachments** | **Blocked (409)** | **Blocked (409)** | Financial immutability guard |
 
 ---
 

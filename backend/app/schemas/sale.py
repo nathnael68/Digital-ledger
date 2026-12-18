@@ -3,6 +3,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from backend.app.schemas.document_scan import AttachedDocumentBrief
 
 PaymentMethodType = Literal["cash", "bank_transfer", "telebirr", "cbe_birr", "credit"]
 
@@ -158,6 +159,7 @@ class SaleDetailResponse(BaseModel):
     void_reason: Optional[str] = None
     items: List[SaleItemResponse] = []
     payments: List[PaymentResponse] = []
+    attached_documents: List[AttachedDocumentBrief] = []
 
     model_config = ConfigDict(from_attributes=True)
 

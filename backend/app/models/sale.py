@@ -116,3 +116,6 @@ class Sale(Base):
     payments: Mapped[List["Payment"]] = relationship(
         "Payment", back_populates="sale", cascade="all, delete-orphan"
     )
+    scanned_documents: Mapped[List["ScannedDocument"]] = relationship(
+        "ScannedDocument", back_populates="sale"
+    )

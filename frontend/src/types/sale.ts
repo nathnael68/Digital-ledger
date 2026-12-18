@@ -1,3 +1,5 @@
+import { AttachedDocumentBrief } from './documentScan';
+
 export interface Product {
   id: string;
   name: string;
@@ -110,6 +112,7 @@ export interface SaleDetail {
   customer_tin?: string | null;
   items: SaleItemResponse[];
   payments: PaymentRecord[];
+  attached_documents?: AttachedDocumentBrief[];
 }
 
 export interface SaleListResponse {

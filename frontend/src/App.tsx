@@ -14,6 +14,7 @@ import { CustomerProfilePage } from './pages/CustomerProfilePage';
 import { OutstandingBalancesPage } from './pages/OutstandingBalancesPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { ScanDocumentPage } from './pages/ScanDocumentPage';
 
 export const App: React.FC = () => {
   return (
@@ -35,6 +36,7 @@ export const App: React.FC = () => {
 
               {/* Core Ledger Routes */}
               <Route path="sales/new" element={<NewSalePage />} />
+              <Route path="scan" element={<ScanDocumentPage />} />
               <Route path="sales/:id" element={<SaleDetailsPage />} />
               <Route path="sales" element={<SalesLedgerPage />} />
               <Route path="customers" element={<CustomersPage />} />

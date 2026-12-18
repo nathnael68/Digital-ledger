@@ -7,6 +7,11 @@ from backend.app.models.sale_item import SaleItem
 from backend.app.models.payment import Payment
 from backend.app.models.audit_log import AuditLog
 from backend.app.models.sale_sequence import SaleSequence
+from backend.app.models.scanned_document import (
+    DocumentScanSetting,
+    ScannedDocument,
+    ScannedDocumentPage,
+)
 
 __all__ = [
     "Base",
@@ -18,4 +23,7 @@ __all__ = [
     "Payment",
     "AuditLog",
     "SaleSequence",
+    "ScannedDocument",
+    "ScannedDocumentPage",
+    "DocumentScanSetting",
 ]

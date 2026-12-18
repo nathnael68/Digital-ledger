@@ -8,7 +8,7 @@ services:
     region: frankfurt
     plan: free
     branch: master
-    buildCommand: pip install -r backend/requirements.txt
+    buildCommand: pip install -r backend/requirements.txt && pip uninstall -y opencv-python && pip install --no-cache-dir opencv-python-headless
     startCommand: uvicorn backend.app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
     envVars:

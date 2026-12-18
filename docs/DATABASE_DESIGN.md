@@ -244,3 +244,13 @@ Immutable system audit trail tracking critical state mutations.
    - `sale_items(sale_id)`, `sale_items(product_id)`
    - `payments(sale_id)`, `payments(recorded_by)`
    - `audit_logs(entity_id)`, `audit_logs(user_id)`
+   - `scanned_documents(uploaded_by)`, `scanned_documents(sale_id)`, `scanned_documents(status)`
+   - `scanned_document_pages(document_id)`, `scanned_document_pages(sha256_hash)`
+
+---
+
+## 5. Document Scanning & OCR Tables
+
+1. **`scanned_documents`**: Tracks uploaded document lifecycle (`uploaded` → `processing` → `review_required` / `ready_for_confirmation` → `saved` / `failed`), `is_draft`, `ocr_provider`, structured `extracted_data` & `reviewed_data`, `validation_summary`, and `sale_id` (`FK -> sales.id ON DELETE RESTRICT`, `UNIQUE`).
+2. **`scanned_document_pages`**: Stores per-page metadata (`page_number`, `mime_type`, private UUID `storage_key` & `preview_storage_key`, dimensions, `rotation_degrees`, and `sha256_hash`).
+3. **`document_scan_settings`**: Administrator-configurable upload size/page limits, confidence thresholds, OCR provider selection, and unfinalized retention days.
