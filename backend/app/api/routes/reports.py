@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 from typing import Any, Optional
 from uuid import UUID
 
@@ -196,11 +197,23 @@ def get_outstanding_balances_report_view(
     """
     Returns point-in-time outstanding customer balances categorized by Addis Ababa aging brackets.
     """
+    bucket_map = {
+        "all": "all",
+        "0_30": "0-30",
+        "0-30": "0-30",
+        "31_60": "31-60",
+        "31-60": "31-60",
+        "61_90": "61-90",
+        "61-90": "61-90",
+        "over_90": "over_90",
+        ">90": "over_90",
+        "90+": "over_90",
+    }
     return get_customers_outstanding(
         db=db,
-        aging_bucket=aging_bucket,
-        min_balance=min_balance,
-        max_balance=max_balance,
+        aging_category=bucket_map.get(aging_bucket, aging_bucket),
+        min_balance=Decimal(str(min_balance)) if min_balance is not None else Decimal("0.01"),
+        max_balance=Decimal(str(max_balance)) if max_balance is not None else None,
         search=search,
         page=1,
         page_size=1000,

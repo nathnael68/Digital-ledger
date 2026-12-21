@@ -39,7 +39,11 @@ class Settings(BaseSettings):
     ]
 
     # Document Scanning & Private Storage Configuration
-    DOCUMENT_STORAGE_DIR: str = os.path.join(BACKEND_DIR, "storage", "documents")
+    DOCUMENT_STORAGE_DIR: str = (
+        "/tmp/delgone_documents"
+        if os.getenv("VERCEL")
+        else os.path.join(BACKEND_DIR, "storage", "documents")
+    )
     OCR_PROVIDER: str = "rapidocr"
     OCR_MAX_FILE_SIZE_MB: int = 10
     OCR_MAX_PAGES: int = 10
@@ -47,8 +51,15 @@ class Settings(BaseSettings):
     @field_validator("DATABASE_URL", mode="before")
     @classmethod
     def resolve_database_url(cls, v: Union[str, Any]) -> str:
+        # Support Vercel Marketplace Postgres env vars (POSTGRES_URL / POSTGRES_PRISMA_URL)
+        if not v or (
+            isinstance(v, str)
+            and "delgone_secure_password_replace_in_prod" in v
+            and (os.getenv("POSTGRES_URL") or os.getenv("POSTGRES_PRISMA_URL"))
+        ):
+            v = os.getenv("POSTGRES_URL") or os.getenv("POSTGRES_PRISMA_URL") or v
         if isinstance(v, str):
-            # Render and Heroku inject postgres:// which is incompatible with SQLAlchemy 2.0 (requires postgresql+psycopg://)
+            # Render, Vercel Neon, and Heroku inject postgres:// or postgresql://; SQLAlchemy 2.0 psycopg3 requires postgresql+psycopg://
             if v.startswith("postgres://"):
                 v = v.replace("postgres://", "postgresql+psycopg://", 1)
             elif v.startswith("postgresql://") and not v.startswith("postgresql+"):

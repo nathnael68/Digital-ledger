@@ -1,3 +1,4 @@
+import os
 from typing import Generator
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker, Session
@@ -10,6 +11,16 @@ database_url = settings.DATABASE_URL
 engine_kwargs = {}
 if database_url.startswith("sqlite"):
     engine_kwargs["connect_args"] = {"check_same_thread": False}
+elif os.getenv("VERCEL"):
+    # Serverless-friendly pooling for Vercel Fluid Compute + Neon/Supabase Postgres
+    engine_kwargs.update(
+        {
+            "pool_size": 2,
+            "max_overflow": 3,
+            "pool_pre_ping": True,
+            "pool_recycle": 300,
+        }
+    )
 else:
     engine_kwargs.update(
         {

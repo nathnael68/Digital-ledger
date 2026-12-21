@@ -98,9 +98,17 @@ cors_kwargs = {
 }
 
 if settings.ENVIRONMENT == "production":
+    import os as _os
+    prod_origins = [str(origin) for origin in settings.CORS_ORIGINS]
+    for _env_key in ("VERCEL_URL", "VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_BRANCH_URL"):
+        _host = (_os.getenv(_env_key) or "").strip()
+        if _host:
+            _url = _host if _host.startswith("http") else f"https://{_host}"
+            if _url not in prod_origins:
+                prod_origins.append(_url)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[str(origin) for origin in settings.CORS_ORIGINS],
+        allow_origins=prod_origins,
         **cors_kwargs,
     )
 else:

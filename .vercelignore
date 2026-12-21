@@ -1,0 +1,16 @@
+.git
+.pytest_cache
+.env
+backend/.venv
+backend/.env
+backend/delgone_ledger.db
+backend/storage
+backend/tests
+frontend/node_modules
+frontend/dist
+docs
+nginx
+scripts
+v
+*.log
+*.bak
