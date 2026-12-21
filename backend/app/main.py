@@ -38,15 +38,37 @@ async def lifespan(app: FastAPI):
             logger.info("Database migration check completed: %s", str(e))
 
         # Auto-provision initial administrator if configured via environment variables
-        admin_u = os.getenv("INITIAL_ADMIN_USERNAME")
-        admin_p = os.getenv("INITIAL_ADMIN_PASSWORD")
+        import os as _admin_os
+        admin_u = _admin_os.getenv("INITIAL_ADMIN_USERNAME")
+        admin_p = _admin_os.getenv("INITIAL_ADMIN_PASSWORD")
         if admin_u and admin_p:
             try:
-                from backend.scripts.bootstrap_admin import bootstrap_admin
-                admin_n = os.getenv("INITIAL_ADMIN_FULL_NAME", "Administrator")
-                bootstrap_admin(admin_u, admin_n, admin_p)
+                from sqlalchemy import select as _select
+                from backend.app.core.security import hash_password as _hash_pw
+                from backend.app.db.session import SessionLocal as _SessionLocal
+                from backend.app.models.user import User as _User
+
+                _admin_n = _admin_os.getenv("INITIAL_ADMIN_FULL_NAME", "Administrator").strip()
+                _clean_u = admin_u.strip().lower()
+                _adb = _SessionLocal()
+                try:
+                    _existing = _adb.scalar(_select(_User).where(_User.username == _clean_u))
+                    if not _existing:
+                        _adb.add(
+                            _User(
+                                username=_clean_u,
+                                full_name=_admin_n,
+                                password_hash=_hash_pw(admin_p),
+                                role="admin",
+                                is_active=True,
+                            )
+                        )
+                        _adb.commit()
+                        logger.info("Initial administrator '%s' provisioned automatically.", _clean_u)
+                finally:
+                    _adb.close()
             except Exception as admin_err:
-                logger.info("Admin bootstrap notice: %s", str(admin_err))
+                logger.warning("Admin bootstrap notice: %s", str(admin_err))
 
         # Seed initial catalog products if empty
         try:
