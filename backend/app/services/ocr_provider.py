@@ -58,23 +58,43 @@ _RAPID_OCR_INSTANCE = None
 def _get_rapid_ocr_engine():
     global _RAPID_OCR_INSTANCE
     if _RAPID_OCR_INSTANCE is None:
+        if os.getenv("VERCEL"):
+            os.environ["HOME"] = "/tmp"
+            os.environ["XDG_CACHE_HOME"] = "/tmp/.cache"
+            os.makedirs("/tmp/.cache", exist_ok=True)
         try:
-            from rapidocr_onnxruntime import RapidOCR
+            try:
+                from rapidocr import RapidOCR as RapidOCRV3
 
-            # Tuned for low-memory / single-vCPU cloud instances (e.g., Render 512MB tier):
-            # - use_cls=False saves ~40MB (rotation recovery handled cleanly in recognize_image)
-            # - rec_batch_num=1 cuts recognition peak RAM by 6x
-            # - det_limit_side_len=736 + single-threaded ONNX keeps total RSS < 200MB
-            _RAPID_OCR_INSTANCE = RapidOCR(
-                use_cls=False,
-                rec_batch_num=1,
-                det_limit_side_len=736,
-                intra_op_num_threads=1,
-                inter_op_num_threads=1,
-            )
+                try:
+                    _RAPID_OCR_INSTANCE = RapidOCRV3(
+                        params={
+                            "Global.use_cls": False,
+                            "Rec.rec_batch_num": 1,
+                            "Det.limit_side_len": 736,
+                            "EngineConfig.onnxruntime.intra_op_num_threads": 1,
+                            "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+                        }
+                    )
+                except Exception:
+                    _RAPID_OCR_INSTANCE = RapidOCRV3()
+            except ImportError:
+                from rapidocr_onnxruntime import RapidOCR
+
+                # Tuned for low-memory / single-vCPU cloud instances (e.g., Render 512MB tier):
+                # - use_cls=False saves ~40MB (rotation recovery handled cleanly in recognize_image)
+                # - rec_batch_num=1 cuts recognition peak RAM by 6x
+                # - det_limit_side_len=736 + single-threaded ONNX keeps total RSS < 200MB
+                _RAPID_OCR_INSTANCE = RapidOCR(
+                    use_cls=False,
+                    rec_batch_num=1,
+                    det_limit_side_len=736,
+                    intra_op_num_threads=1,
+                    inter_op_num_threads=1,
+                )
         except Exception as exc:
             raise OCRProcessingError(
-                f"RapidOCR engine is unavailable on this server: {type(exc).__name__}"
+                f"RapidOCR engine is unavailable on this server: {type(exc).__name__}: {exc}"
             ) from exc
     return _RAPID_OCR_INSTANCE
 
@@ -168,15 +188,28 @@ class RapidOCRProvider(BaseOCRProvider):
 
         arr = np.array(rgb)
         try:
-            raw_result, _ = engine(arr)
+            engine_out = engine(arr)
         except Exception as exc:
-            raise OCRProcessingError(f"OCR execution failed: {type(exc).__name__}") from exc
+            raise OCRProcessingError(f"OCR execution failed: {type(exc).__name__}: {exc}") from exc
 
-        if not raw_result:
+        # Normalize outputs from both rapidocr v3 (RapidOCROutput) and rapidocr_onnxruntime v1 (tuple)
+        raw_entries = []
+        if hasattr(engine_out, "boxes") and hasattr(engine_out, "txts"):
+            boxes = engine_out.boxes
+            txts = engine_out.txts
+            scores = getattr(engine_out, "scores", None)
+            if boxes is not None and txts is not None:
+                score_list = scores if scores is not None else [1.0] * len(txts)
+                for box, txt, sc in zip(boxes, txts, score_list):
+                    raw_entries.append((box, txt, sc))
+        elif isinstance(engine_out, tuple) and len(engine_out) >= 1:
+            raw_entries = engine_out[0] or []
+
+        if not raw_entries:
             return [], 0.0
 
         regions: List[OCRRegion] = []
-        for entry in raw_result:
+        for entry in raw_entries:
             if not entry or len(entry) < 3:
                 continue
             box, text, score = entry[0], str(entry[1] or "").strip(), float(entry[2] or 0.0)
