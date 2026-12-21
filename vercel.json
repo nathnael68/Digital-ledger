@@ -9,8 +9,9 @@
       ]
     },
     "backend": {
+      "runtime": "container",
       "root": ".",
-      "entrypoint": "backend/app/main.py"
+      "entrypoint": "Dockerfile.vercel"
     }
   },
   "rewrites": [

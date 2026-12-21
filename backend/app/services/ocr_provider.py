@@ -58,7 +58,7 @@ _RAPID_OCR_INSTANCE = None
 def _get_rapid_ocr_engine():
     global _RAPID_OCR_INSTANCE
     if _RAPID_OCR_INSTANCE is None:
-        if os.getenv("VERCEL"):
+        if os.getenv("VERCEL") and not os.path.isdir("/opt/rapidocr_cache"):
             os.environ["HOME"] = "/tmp"
             os.environ["XDG_CACHE_HOME"] = "/tmp/.cache"
             os.makedirs("/tmp/.cache", exist_ok=True)
