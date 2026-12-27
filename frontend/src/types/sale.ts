@@ -40,6 +40,7 @@ export interface SaleCreatePayload {
   fs_number: string;
   paper_receipt_number?: string;
   buyer_tin?: string;
+  sale_date?: string;
   discount?: number | string;
   vat_rate?: number | string;
   notes?: string;

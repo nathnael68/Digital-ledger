@@ -50,6 +50,7 @@ def test_products_and_customers_search(client: TestClient, db_session: Session):
         "/api/customers",
         json={
             "name": "Nile Printing House",
+            "tin_number": "0066778899",
             "phone": "+251 91 888 7766",
             "address": "Arat Kilo, Addis Ababa",
         },
@@ -524,3 +525,51 @@ def test_sales_ledger_search_and_filters(client: TestClient, db_session: Session
     assert res_credit.status_code == 200
     for s in res_credit.json()["items"]:
         assert s["payment_status"] == "credit"
+
+
+def test_create_sale_backdated_to_yesterday_and_date_bounds(client: TestClient, db_session: Session):
+    from datetime import datetime, timedelta
+    import zoneinfo
+    from backend.app.core.config import settings
+
+    setup_authenticated_cashier(client, db_session)
+    tz = zoneinfo.ZoneInfo(settings.APP_TIMEZONE)
+    today_addis = datetime.now(tz).date()
+    yesterday_addis = today_addis - timedelta(days=1)
+    two_days_ago = today_addis - timedelta(days=2)
+    tomorrow_addis = today_addis + timedelta(days=1)
+
+    base_payload = {
+        "fs_number": "FS-YEST-001",
+        "buyer_tin": "0004391542",
+        "vat_rate": "0.15",
+        "items": [
+            {
+                "product_name": "RING 10MM",
+                "unit": "pcs",
+                "quantity": 1,
+                "unit_price": "1800.90",
+            }
+        ],
+        "initial_payment": {"payment_method": "cash", "amount": "1800.90"},
+    }
+
+    # 1. Recording a forgotten sale for yesterday succeeds and dates both sale & payment to yesterday
+    yest_resp = client.post("/api/sales", json={**base_payload, "sale_date": yesterday_addis.isoformat()})
+    assert yest_resp.status_code == 201
+    sale_data = yest_resp.json()
+    recorded_sale_date = datetime.fromisoformat(sale_data["sale_date"].replace("Z", "+00:00")).astimezone(tz).date()
+    recorded_pay_date = datetime.fromisoformat(sale_data["payments"][0]["payment_date"].replace("Z", "+00:00")).astimezone(tz).date()
+    assert recorded_sale_date == yesterday_addis
+    assert recorded_pay_date == yesterday_addis
+    assert sale_data["subtotal"] == "1566.00"
+    assert sale_data["vat_amount"] == "234.90"
+    assert sale_data["grand_total"] == "1800.90"
+
+    # 2. Recording a sale 2 days ago is rejected (400)
+    too_old = client.post("/api/sales", json={**base_payload, "fs_number": "FS-OLD-002", "sale_date": two_days_ago.isoformat()})
+    assert too_old.status_code == 400
+
+    # 3. Recording a sale in the future is rejected (400)
+    future = client.post("/api/sales", json={**base_payload, "fs_number": "FS-FUT-003", "sale_date": tomorrow_addis.isoformat()})
+    assert future.status_code == 400

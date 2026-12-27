@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -52,6 +52,10 @@ class SaleCreate(BaseModel):
     fs_number: str = Field(..., min_length=1, max_length=100, description="Fiscal Customs Reference")
     paper_receipt_number: Optional[str] = Field(None, max_length=100)
     buyer_tin: Optional[str] = Field(None, max_length=50, description="Buyer Taxpayer Identification Number")
+    sale_date: Optional[date] = Field(
+        None,
+        description="Optional business date (YYYY-MM-DD in Addis Ababa time). Defaults to today; may be set to yesterday for forgotten sales.",
+    )
     discount: Decimal = Field(Decimal("0.00"), ge=0)
     vat_rate: Optional[Decimal] = Field(None, ge=0, le=1, description="VAT rate applied, e.g. 0.15 for 15% Ethiopian VAT")
     notes: Optional[str] = None

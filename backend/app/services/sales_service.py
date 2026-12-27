@@ -1,7 +1,7 @@
 import math
 import uuid
 import zoneinfo
-from datetime import datetime, time, timezone
+from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any, Dict, List, Optional, Tuple
 from fastapi import HTTPException, status
@@ -285,9 +285,28 @@ def create_sale(db: Session, sale_in: SaleCreate, current_user: User) -> SaleDet
         sale_in.items, sale_in.discount, sale_in.vat_rate
     )
 
-    # 4. Sequential collision-safe sale number
+    # 4. Sequential collision-safe sale number & validated sale_date (today or yesterday)
     sale_number = generate_next_sale_number(db)
-    now_tz = datetime.now(timezone.utc)
+    addis_now = get_addis_now()
+    today_addis = addis_now.date()
+    yesterday_addis = today_addis - timedelta(days=1)
+    is_backdated = False
+
+    if sale_in.sale_date is not None and sale_in.sale_date != today_addis:
+        if sale_in.sale_date > today_addis:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Sale date cannot be in the future.",
+            )
+        if sale_in.sale_date < yesterday_addis:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Forgotten sales can only be backdated up to yesterday (1 day before today).",
+            )
+        effective_sale_dt = (addis_now - timedelta(days=1)).astimezone(timezone.utc)
+        is_backdated = True
+    else:
+        effective_sale_dt = datetime.now(timezone.utc)
 
     # 5. Determine initial payment status
     initial_amount = Decimal("0.00")
@@ -317,7 +336,7 @@ def create_sale(db: Session, sale_in: SaleCreate, current_user: User) -> SaleDet
         paper_receipt_number=sale_in.paper_receipt_number.strip() if sale_in.paper_receipt_number else None,
         buyer_tin=buyer_tin,
         customer_id=sale_in.customer_id,
-        sale_date=now_tz,
+        sale_date=effective_sale_dt,
         subtotal=subtotal,
         discount=round_currency(sale_in.discount),
         vat_rate=applied_vat_rate,
@@ -350,7 +369,7 @@ def create_sale(db: Session, sale_in: SaleCreate, current_user: User) -> SaleDet
             sale_id=new_sale.id,
             amount=initial_amount,
             payment_method=sale_in.payment.payment_method,
-            payment_date=now_tz,
+            payment_date=effective_sale_dt,
             reference=sale_in.payment.reference.strip() if sale_in.payment.reference else None,
             idempotency_key=sale_in.payment.idempotency_key,
             recorded_by=current_user.id,
@@ -368,11 +387,13 @@ def create_sale(db: Session, sale_in: SaleCreate, current_user: User) -> SaleDet
             "sale_number": new_sale.sale_number,
             "fs_number": new_sale.fs_number,
             "buyer_tin": new_sale.buyer_tin,
+            "sale_date": effective_sale_dt.isoformat(),
+            "backdated_to_yesterday": is_backdated,
             "grand_total": str(new_sale.grand_total),
             "payment_status": new_sale.payment_status,
             "initial_payment": str(initial_amount),
         },
-        reason="Counter sales recording",
+        reason="Backdated forgotten sale recording (yesterday)" if is_backdated else "Counter sales recording",
     )
 
     db.commit()

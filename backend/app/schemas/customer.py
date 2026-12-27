@@ -20,6 +20,21 @@ def validate_phone_number(v: Optional[str]) -> Optional[str]:
     return cleaned
 
 
+def validate_tin_number(v: Optional[str], required: bool = False) -> Optional[str]:
+    if v is None:
+        if required:
+            raise ValueError("TIN number is mandatory (9 to 12 digits, e.g. 0004391542)")
+        return None
+    cleaned = re.sub(r"[\s\-]", "", v.strip())
+    if not cleaned:
+        if required:
+            raise ValueError("TIN number is mandatory (9 to 12 digits, e.g. 0004391542)")
+        return None
+    if not re.match(r"^\d{9,12}$", cleaned):
+        raise ValueError("TIN number must be 9 to 12 digits (leading zeros preserved, e.g. 0004391542)")
+    return cleaned
+
+
 def validate_email_address(v: Optional[str]) -> Optional[str]:
     if v is None:
         return None
@@ -50,13 +65,18 @@ class CustomerBase(BaseModel):
             raise ValueError("Customer name must be at least 2 characters long")
         return cleaned
 
-    @field_validator("company_name", "tin_number", "alt_phone", "notes")
+    @field_validator("company_name", "alt_phone", "notes")
     @classmethod
     def clean_optional_strings(cls, v: Optional[str]) -> Optional[str]:
         if v is None:
             return None
         cleaned = v.strip()
         return cleaned if cleaned else None
+
+    @field_validator("tin_number")
+    @classmethod
+    def validate_optional_tin(cls, v: Optional[str]) -> Optional[str]:
+        return validate_tin_number(v, required=False)
 
     @field_validator("phone", "alt_phone")
     @classmethod
@@ -70,10 +90,18 @@ class CustomerBase(BaseModel):
 
 
 class CustomerCreate(CustomerBase):
+    tin_number: str = Field(..., min_length=9, max_length=50, description="Mandatory Taxpayer Identification Number (9-12 digits)")
     confirm_duplicate: bool = Field(
         False,
         description="Set to true if user acknowledges duplicate warning and explicitly confirms creating a separate customer account",
     )
+
+    @field_validator("tin_number")
+    @classmethod
+    def validate_required_tin(cls, v: str) -> str:
+        res = validate_tin_number(v, required=True)
+        assert res is not None
+        return res
 
 
 class CustomerUpdate(BaseModel):
@@ -89,6 +117,11 @@ class CustomerUpdate(BaseModel):
         None,
         description="Reason for updating customer profile details (logged in audit trail)",
     )
+
+    @field_validator("tin_number")
+    @classmethod
+    def validate_update_tin(cls, v: Optional[str]) -> Optional[str]:
+        return validate_tin_number(v, required=False)
 
     @field_validator("name")
     @classmethod

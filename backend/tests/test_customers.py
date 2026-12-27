@@ -32,10 +32,11 @@ def setup_authenticated_cashier(client: TestClient, db: Session) -> User:
 def test_customer_creation_and_validation(client: TestClient, db_session: Session):
     cashier = setup_authenticated_cashier(client, db_session)
 
-    # 1. Successful creation with full contact fields
+    # 1. Successful creation with full contact fields including mandatory 10-digit TIN (leading zeros preserved)
     payload = {
         "name": "Dawit Haile",
         "company_name": "Nile Graphics & Advertising",
+        "tin_number": "0004391542",
         "phone": "+251 91 199 8877",
         "alt_phone": "0115512233",
         "email": "contact@nilegraphics.et",
@@ -47,6 +48,7 @@ def test_customer_creation_and_validation(client: TestClient, db_session: Sessio
     cust = resp.json()
     assert cust["name"] == "Dawit Haile"
     assert cust["company_name"] == "Nile Graphics & Advertising"
+    assert cust["tin_number"] == "0004391542"
     assert cust["phone"] == "+251 91 199 8877"
     assert cust["email"] == "contact@nilegraphics.et"
     assert cust["is_active"] is True
@@ -58,17 +60,30 @@ def test_customer_creation_and_validation(client: TestClient, db_session: Sessio
     assert audit is not None
     assert audit.user_id == cashier.id
 
-    # 3. Validation: Invalid email format
+    # 3. Validation: Missing or invalid TIN rejected (422)
+    missing_tin = client.post(
+        "/api/customers",
+        json={"name": "No TIN Client", "phone": "+251 91 100 0001"},
+    )
+    assert missing_tin.status_code == 422
+
+    short_tin = client.post(
+        "/api/customers",
+        json={"name": "Short TIN Client", "tin_number": "123", "phone": "+251 91 100 0002"},
+    )
+    assert short_tin.status_code == 422
+
+    # 4. Validation: Invalid email format
     bad_email = client.post(
         "/api/customers",
-        json={"name": "Bad Email Client", "email": "not-an-email"},
+        json={"name": "Bad Email Client", "tin_number": "0012345678", "email": "not-an-email"},
     )
     assert bad_email.status_code == 422
 
-    # 4. Validation: Invalid phone format
+    # 5. Validation: Invalid phone format
     bad_phone = client.post(
         "/api/customers",
-        json={"name": "Bad Phone Client", "phone": "123"},
+        json={"name": "Bad Phone Client", "tin_number": "0012345679", "phone": "123"},
     )
     assert bad_phone.status_code == 422
 
@@ -82,6 +97,7 @@ def test_customer_duplicate_detection_warning(client: TestClient, db_session: Se
         json={
             "name": "Yared Mekonnen",
             "company_name": "Addis Print Solutions",
+            "tin_number": "0011223344",
             "phone": "+251 91 777 6655",
             "email": "yared@addisprint.com",
         },
@@ -93,6 +109,7 @@ def test_customer_duplicate_detection_warning(client: TestClient, db_session: Se
         json={
             "name": "Yared M.",
             "company_name": "Different Company",
+            "tin_number": "0011223345",
             "phone": "+251 91 777 6655",
         },
     )
@@ -118,6 +135,7 @@ def test_customer_duplicate_detection_warning(client: TestClient, db_session: Se
         json={
             "name": "Yared M.",
             "company_name": "Different Company",
+            "tin_number": "0011223346",
             "phone": "+251 91 777 6655",
             "confirm_duplicate": True,
         },
@@ -135,6 +153,7 @@ def test_customer_update_and_status_toggle(client: TestClient, db_session: Sessi
         json={
             "name": "Biruk Assefa",
             "company_name": "Piazza Stationers",
+            "tin_number": "0022334455",
             "phone": "+251 91 444 3322",
         },
     )
@@ -208,6 +227,7 @@ def test_customer_financial_summary_and_void_exclusion(client: TestClient, db_se
         json={
             "name": "Selam Print Shop",
             "company_name": "Selam Enterprise",
+            "tin_number": "0033445566",
             "phone": "+251 91 333 2211",
         },
     )
@@ -312,6 +332,7 @@ def test_customer_outstanding_receivables_and_aging(client: TestClient, db_sessi
         json={
             "name": "Bole Graphics Lab",
             "company_name": "Bole Commercial",
+            "tin_number": "0044556677",
             "phone": "+251 91 999 1122",
         },
     )
@@ -356,6 +377,7 @@ def test_advanced_sales_ledger_search_and_sorting(client: TestClient, db_session
         json={
             "name": "Kidus Solomon",
             "company_name": "Apex Marketing Group",
+            "tin_number": "0055667788",
             "phone": "+251 91 888 4433",
         },
     )

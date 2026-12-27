@@ -18,6 +18,7 @@ import {
   AlertTriangle,
   Printer,
   ScanLine,
+  Calendar,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { saleService } from '../services/saleService';
@@ -36,7 +37,31 @@ export const NewSalePage: React.FC = () => {
   const [fsNumber, setFsNumber] = useState('');
   const [paperReceiptNumber, setPaperReceiptNumber] = useState('');
   const [buyerTin, setBuyerTin] = useState('');
+  const [saleDateOption, setSaleDateOption] = useState<'today' | 'yesterday'>('today');
   const [notes, setNotes] = useState('');
+
+  // Addis Ababa business dates (Today & Yesterday)
+  const { todayIso, yesterdayIso, todayLabel, yesterdayLabel } = useMemo(() => {
+    const now = new Date();
+    const yest = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    const isoFmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Africa/Addis_Ababa',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    const displayFmt = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Africa/Addis_Ababa',
+      month: 'short',
+      day: 'numeric',
+    });
+    return {
+      todayIso: isoFmt.format(now),
+      yesterdayIso: isoFmt.format(yest),
+      todayLabel: displayFmt.format(now),
+      yesterdayLabel: displayFmt.format(yest),
+    };
+  }, []);
 
   // Customer State
   const [isWalkIn, setIsWalkIn] = useState(true);
@@ -327,6 +352,7 @@ export const NewSalePage: React.FC = () => {
         fs_number: fsNumber.trim(),
         paper_receipt_number: paperReceiptNumber.trim() || undefined,
         buyer_tin: buyerTin.trim() || undefined,
+        sale_date: saleDateOption === 'yesterday' ? yesterdayIso : undefined,
         customer_id: isWalkIn ? null : selectedCustomer?.id,
         discount: numDiscount,
         vat_rate: 0.15,
@@ -365,6 +391,7 @@ export const NewSalePage: React.FC = () => {
     setFsNumber('');
     setPaperReceiptNumber('');
     setBuyerTin('');
+    setSaleDateOption('today');
     setNotes('');
     setIsWalkIn(true);
     setSelectedCustomer(null);
@@ -616,6 +643,48 @@ export const NewSalePage: React.FC = () => {
                   Mandatory 10-digit Taxpayer Identification Number.
                 </span>
               </div>
+            </div>
+
+            {/* Sale Date Selector: Today or Yesterday (for forgotten sales) */}
+            <div className="pt-1">
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5 flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-delgone-navy-700" />
+                Sale Business Date
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setSaleDateOption('today')}
+                  className={`flex items-center justify-between px-3.5 py-2 rounded-lg border text-left text-xs font-semibold transition-colors ${
+                    saleDateOption === 'today'
+                      ? 'border-delgone-navy-700 bg-delgone-navy-50 text-delgone-navy-900 ring-1 ring-delgone-navy-700'
+                      : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <span>Today ({todayLabel})</span>
+                  <span className="font-mono text-[11px] opacity-75">{todayIso}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSaleDateOption('yesterday')}
+                  className={`flex items-center justify-between px-3.5 py-2 rounded-lg border text-left text-xs font-semibold transition-colors ${
+                    saleDateOption === 'yesterday'
+                      ? 'border-amber-600 bg-amber-50 text-amber-900 ring-1 ring-amber-600'
+                      : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <span>Yesterday — Forgotten Sale ({yesterdayLabel})</span>
+                  <span className="font-mono text-[11px] opacity-75">{yesterdayIso}</span>
+                </button>
+              </div>
+              {saleDateOption === 'yesterday' && (
+                <p className="mt-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0" />
+                  <span>
+                    This sale and any initial payment will be recorded under <strong>yesterday&apos;s date ({yesterdayIso})</strong> and flagged as a backdated entry in the audit trail.
+                  </span>
+                </p>
+              )}
             </div>
 
             <div>

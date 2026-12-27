@@ -404,75 +404,77 @@ def get_report_overview(
         customer_id=customer_id,
     )
 
-    # Generate daily trend slice for the period
+    # Generate daily trend slice for the period using 2 bulk queries (avoids N+1 per-day round trips)
     start_date = cur_start.date()
     end_date = cur_end.date()
     num_days = min(60, (end_date - start_date).days + 1)
-    trends: List[PeriodSalesTrend] = []
+    trend_end_day = start_date + timedelta(days=num_days - 1)
+    trend_start_dt = datetime.combine(start_date, time.min, tzinfo=TZ_ADDIS)
+    trend_end_dt = datetime.combine(trend_end_day, time.max, tzinfo=TZ_ADDIS)
 
+    # 1) Bulk fetch sales in trend window
+    sales_trend_stmt = select(Sale.sale_date, Sale.grand_total).where(
+        Sale.voided_at.is_(None),
+        Sale.sale_date >= trend_start_dt,
+        Sale.sale_date <= trend_end_dt,
+    )
+    if employee_id:
+        sales_trend_stmt = sales_trend_stmt.where(Sale.created_by == employee_id)
+    if customer_id:
+        sales_trend_stmt = sales_trend_stmt.where(Sale.customer_id == customer_id)
+
+    sales_by_day: Dict[date, Tuple[Decimal, int]] = {}
+    for s_dt, s_total in db.execute(sales_trend_stmt).all():
+        if s_dt is None:
+            continue
+        if s_dt.tzinfo is None:
+            s_dt = s_dt.replace(tzinfo=timezone.utc)
+        d_key = s_dt.astimezone(TZ_ADDIS).date()
+        prev_rev, prev_cnt = sales_by_day.get(d_key, (Decimal("0.00"), 0))
+        sales_by_day[d_key] = (prev_rev + (s_total or Decimal("0.00")), prev_cnt + 1)
+
+    # 2) Bulk fetch payments in trend window
+    pay_trend_stmt = (
+        select(Payment.payment_date, Payment.payment_method, Payment.amount)
+        .select_from(Payment)
+        .join(Sale, Payment.sale_id == Sale.id)
+        .where(
+            Sale.voided_at.is_(None),
+            Payment.payment_date >= trend_start_dt,
+            Payment.payment_date <= trend_end_dt,
+        )
+    )
+    if employee_id:
+        pay_trend_stmt = pay_trend_stmt.where(Payment.recorded_by == employee_id)
+    if customer_id:
+        pay_trend_stmt = pay_trend_stmt.where(Sale.customer_id == customer_id)
+
+    cash_by_day: Dict[date, Decimal] = {}
+    bank_by_day: Dict[date, Decimal] = {}
+    bank_methods = {"bank_transfer", "telebirr", "cbe_birr"}
+    for p_dt, p_method, p_amt in db.execute(pay_trend_stmt).all():
+        if p_dt is None:
+            continue
+        if p_dt.tzinfo is None:
+            p_dt = p_dt.replace(tzinfo=timezone.utc)
+        d_key = p_dt.astimezone(TZ_ADDIS).date()
+        amt = p_amt or Decimal("0.00")
+        if p_method == "cash":
+            cash_by_day[d_key] = cash_by_day.get(d_key, Decimal("0.00")) + amt
+        elif p_method in bank_methods:
+            bank_by_day[d_key] = bank_by_day.get(d_key, Decimal("0.00")) + amt
+
+    trends: List[PeriodSalesTrend] = []
     for i in range(num_days):
         day = start_date + timedelta(days=i)
-        day_start = datetime.combine(day, time.min, tzinfo=TZ_ADDIS)
-        day_end = datetime.combine(day, time.max, tzinfo=TZ_ADDIS)
-
-        # Sales on this day
-        sales_day_stmt = select(
-            func.coalesce(func.sum(Sale.grand_total), Decimal("0.00")),
-            func.count(Sale.id),
-        ).where(
-            Sale.voided_at.is_(None),
-            Sale.sale_date >= day_start,
-            Sale.sale_date <= day_end,
-        )
-        if employee_id:
-            sales_day_stmt = sales_day_stmt.where(Sale.created_by == employee_id)
-        if customer_id:
-            sales_day_stmt = sales_day_stmt.where(Sale.customer_id == customer_id)
-        day_rev, day_tx = db.execute(sales_day_stmt).one()
-
-        # Cash collected on this day
-        cash_day_stmt = (
-            select(func.coalesce(func.sum(Payment.amount), Decimal("0.00")))
-            .select_from(Payment)
-            .join(Sale, Payment.sale_id == Sale.id)
-            .where(
-                Sale.voided_at.is_(None),
-                Payment.payment_method == "cash",
-                Payment.payment_date >= day_start,
-                Payment.payment_date <= day_end,
-            )
-        )
-        if employee_id:
-            cash_day_stmt = cash_day_stmt.where(Payment.recorded_by == employee_id)
-        if customer_id:
-            cash_day_stmt = cash_day_stmt.where(Sale.customer_id == customer_id)
-        day_cash = db.scalar(cash_day_stmt) or Decimal("0.00")
-
-        # Bank collected on this day
-        bank_day_stmt = (
-            select(func.coalesce(func.sum(Payment.amount), Decimal("0.00")))
-            .select_from(Payment)
-            .join(Sale, Payment.sale_id == Sale.id)
-            .where(
-                Sale.voided_at.is_(None),
-                Payment.payment_method.in_(["bank_transfer", "telebirr", "cbe_birr"]),
-                Payment.payment_date >= day_start,
-                Payment.payment_date <= day_end,
-            )
-        )
-        if employee_id:
-            bank_day_stmt = bank_day_stmt.where(Payment.recorded_by == employee_id)
-        if customer_id:
-            bank_day_stmt = bank_day_stmt.where(Sale.customer_id == customer_id)
-        day_bank = db.scalar(bank_day_stmt) or Decimal("0.00")
-
+        day_rev, day_tx = sales_by_day.get(day, (Decimal("0.00"), 0))
         trends.append(
             PeriodSalesTrend(
                 date=day.isoformat(),
                 day_label=day.strftime("%a, %b %d"),
                 sales_revenue=day_rev,
-                cash_collected=day_cash,
-                bank_collected=day_bank,
+                cash_collected=cash_by_day.get(day, Decimal("0.00")),
+                bank_collected=bank_by_day.get(day, Decimal("0.00")),
                 transaction_count=day_tx,
             )
         )
